@@ -30,6 +30,49 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Ensure yesterday's LOG line, then top up to 20
+        shell: bash
+        env:
+          TZ: America/New_York
+        run: |
+          YDAY=$(date -d "yesterday" +%F)
+          OFF=$(date -d "$YDAY" +%z)
+          START=$(date -d "$YDAY 00:00:00" +%s)
+          END=$(date -d "$YDAY 23:59:59" +%s)
+          git config user.name "jlovezcx"
+          git config user.email "jlovezcx@gmail.com"
+          LINE="- $YDAY — daily check-in"
+          if [ ! -f LOG.md ]; then
+            printf '# Daily Log\n\n' > LOG.md
+          fi
+          if grep -qxF -- "$LINE" LOG.md; then
+            echo "LOG line for $YDAY already present."
+          else
+            echo "$LINE" >> LOG.md
+            git add LOG.md
+            GIT_AUTHOR_DATE="${YDAY}T12:00:00${OFF}" GIT_COMMITTER_DATE="${YDAY}T12:00:00${OFF}" git commit -m "daily log: $YDAY"
+            echo "LOG fallback: appended yesterday's check-in line."
+          fi
+          EXISTING=$(git log --since="@$START" --until="@$END" --format='%H' | wc -l)
+          echo "ET date=$YDAY existing=$EXISTING"
+          NEED=$((20 - EXISTING))
+          if [ "$NEED" -le 0 ]; then
+            git push
+            echo "Already at or above 20 commits yesterday; nothing to top up."
+            exit 0
+          fi
+          if [ ! -f WALL.md ]; then
+            echo "# Green Wall" > WALL.md
+          fi
+          for i in $(seq 1 $NEED); do
+            printf -v SEC "%02d" "$i"
+            echo "- $YDAY top-up $i of $NEED" >> WALL.md
+            git add WALL.md
+            GIT_AUTHOR_DATE="${YDAY}T12:00:${SEC}${OFF}" GIT_COMMITTER_DATE="${YDAY}T12:00:${SEC}${OFF}" git commit -m "chore: green wall $YDAY ($i/$NEED)"
+          done
+          git push
+          echo "Topped up $NEED commits for $YDAY."
+
       - name: Ensure today's LOG line, then top up to 20
         shell: bash
         env:
